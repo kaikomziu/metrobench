@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>MetroBench - 電車3Dモデラー</title>
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{ "imports": {
+  "three": "https://unpkg.com/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<header id="menubar">
+  <div class="logo">Metro<b>Bench</b> <span class="ver">v0.1</span></div>
+  <div class="menu">
+    <button data-menu="file">ファイル</button>
+    <button data-menu="edit">編集</button>
+    <button data-menu="add">追加</button>
+    <button data-menu="view">表示</button>
+  </div>
+  <div class="spacer"></div>
+  <button id="btnUndo" title="元に戻す (Ctrl+Z)">↶</button>
+  <button id="btnRedo" title="やり直し (Ctrl+Y)">↷</button>
+</header>
+
+<div id="dropdown" class="hidden"></div>
+
+<main id="layout">
+  <aside id="leftPanel" class="panel">
+    <div class="panel-title">パーツ</div>
+    <div id="palette"></div>
+    <div class="panel-title">アウトライナー</div>
+    <ul id="outliner"></ul>
+  </aside>
+
+  <section id="viewportWrap">
+    <div id="toolbar">
+      <button data-mode="select" class="active" title="選択 (Q)">選択</button>
+      <button data-mode="translate" title="移動 (G)">移動</button>
+      <button data-mode="rotate" title="回転 (R)">回転</button>
+      <button data-mode="scale" title="拡大 (S)">拡大</button>
+      <span class="sep"></span>
+      <button id="btnSnap" title="グリッド吸着">吸着</button>
+      <button id="btnSpace" title="ローカル/ワールド">World</button>
+      <span class="sep"></span>
+      <button id="btnDup" title="複製 (Ctrl+D)">複製</button>
+      <button id="btnMirror" title="X方向にミラー複製">ミラー</button>
+      <button id="btnDel" title="削除 (Del)">削除</button>
+    </div>
+    <div id="viewport"></div>
+    <div id="viewCube">
+      <button data-view="front">前</button>
+      <button data-view="side">横</button>
+      <button data-view="top">上</button>
+      <button data-view="persp">3D</button>
+    </div>
+    <div id="status"></div>
+  </section>
+
+  <aside id="rightPanel" class="panel">
+    <div class="panel-title">プロパティ</div>
+    <div id="props"><p class="muted">オブジェクトを選んでください</p></div>
+  </aside>
+</main>
+
+<nav id="mobileTabs">
+  <button data-tab="leftPanel">パーツ</button>
+  <button data-tab="none" class="active">ビュー</button>
+  <button data-tab="rightPanel">プロパティ</button>
+</nav>
+
+<input type="file" id="fileInput" accept=".json,.mbench" hidden>
+<div id="toast"></div>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
