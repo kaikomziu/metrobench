@@ -5,6 +5,11 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import { OBJExporter } from 'three/addons/exporters/OBJExporter.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { STLLoader } from 'three/addons/loaders/STLLoader.js';
+import { STLExporter } from 'three/addons/exporters/STLExporter.js';
+import { PLYExporter } from 'three/addons/exporters/PLYExporter.js';
 
 const $ = s => document.querySelector(s);
 const STORE_KEY = 'metrobench.autosave';
@@ -14,6 +19,7 @@ const vpEl = $('#viewport');
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.shadowMap.enabled = true;
+renderer.localClippingEnabled = true;
 vpEl.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
@@ -65,10 +71,14 @@ scene.add(tc.getHelper());
 const COLORS = ['#e8e8e8', '#c0c4c8', '#2b2b2b', '#1f6fd1', '#18a058', '#e8501f',
   '#f2c200', '#c8102e', '#7b3fa0', '#00a3af', '#8a6d3b', '#9fd3ff'];
 
+// 断面表示用のクリップ面（モデルのマテリアルだけに効かせる）
+const CLIP = [];
 function mat(color, o = {}) {
   return new THREE.MeshStandardMaterial({ color, roughness: o.roughness ?? .5, metalness: o.metalness ?? .1,
-    transparent: (o.opacity ?? 1) < 1, opacity: o.opacity ?? 1 });
+    transparent: (o.opacity ?? 1) < 1, opacity: o.opacity ?? 1, side: THREE.DoubleSide,
+    clippingPlanes: CLIP, clipShadows: true });
 }
+const COMPOSITE = new Set(['bogie', 'panto', 'longseat', 'crossseat', 'strap', 'pole', 'rack', 'cab']);
 
 // 各パーツは params から geometry を作る（シリアライズ可能に）
 const PARTS = {
@@ -89,6 +99,17 @@ const PARTS = {
   light:    { cat: '電車', label: 'ライト', color: '#fff3b0', params: { r: .15, d: .08 } },
   aircon:   { cat: '電車', label: 'クーラー', color: '#c0c4c8', params: { w: 2.4, h: .4, d: 1.6 } },
   coupler:  { cat: '電車', label: '連結器', color: '#2b2b2b', params: { l: .6 } },
+  floor:    { cat: '内装', label: '床',       color: '#8a8f96', params: { w: 19.5, h: .08, d: 2.7 } },
+  longseat: { cat: '内装', label: 'ロングシート', color: '#3a6fb0', params: { w: 3, n: 7 } },
+  crossseat:{ cat: '内装', label: 'クロスシート', color: '#b0453a', params: { w: .95, n: 2 } },
+  strap:    { cat: '内装', label: 'つり革',   color: '#f2c200', params: { w: 3, n: 6 } },
+  pole:     { cat: '内装', label: '手すり',   color: '#c0c4c8', params: { h: 2.2, r: .02 } },
+  rack:     { cat: '内装', label: '荷物棚',   color: '#c0c4c8', params: { w: 3, d: .3 } },
+  partition:{ cat: '内装', label: '仕切り',   color: '#d8d0c0', params: { w: .05, h: 2.2, d: 2.7 } },
+  clight:   { cat: '内装', label: '室内灯',   color: '#ffffff', params: { w: 18, h: .04, d: .15 } },
+  cab:      { cat: '内装', label: '運転台',   color: '#4a4f57', params: { w: 1, d: 2.6 } },
+  imported: { cat: '-', label: '読み込みモデル', color: '#c0c4c8', params: {} },
+  image:    { cat: '-', label: '画像', color: '#ffffff', params: { w: 4, h: 3 } },
 };
 
 function buildGeometry(type, p) {
@@ -122,6 +143,8 @@ function buildGeometry(type, p) {
     case 'wheel': { const g = new THREE.CylinderGeometry(p.r, p.r, p.t, 24); g.rotateX(Math.PI / 2); return g; }
     case 'light': { const g = new THREE.CylinderGeometry(p.r, p.r, p.d, 20); g.rotateZ(Math.PI / 2); return g; }
     case 'coupler': return new THREE.BoxGeometry(p.l, .2, .25);
+    case 'floor': case 'partition': case 'clight': return new THREE.BoxGeometry(p.w, p.h, p.d);
+    case 'image': return new THREE.PlaneGeometry(p.w, p.h);
   }
   return null;
 }
@@ -152,6 +175,50 @@ function buildComposite(type, p, color) {
     a2.rotation.z = .6; g.add(a2);
     const shoe = new THREE.Mesh(new THREE.BoxGeometry(.15, .05, p.w), m);
     shoe.position.set(0, p.h, 0); g.add(shoe);
+  } else if (type === 'longseat') {
+    // 進行方向(X)に長い座席。背もたれは -Z 側
+    const seat = new THREE.Mesh(new RoundedBoxGeometry(p.w, .12, .5, 2, .04), m); seat.position.set(0, .45, 0); g.add(seat);
+    const back = new THREE.Mesh(new RoundedBoxGeometry(p.w, .5, .1, 2, .04), m); back.position.set(0, .75, -.22); g.add(back);
+    const leg = mat('#888888', { metalness: .6 });
+    const base = new THREE.Mesh(new THREE.BoxGeometry(p.w, .38, .4), leg); base.position.set(0, .2, -.03); g.add(base);
+    const step = p.w / Math.max(1, p.n);
+    for (let i = 1; i < p.n; i++) {
+      const sep = new THREE.Mesh(new THREE.BoxGeometry(.01, .121, .45), mat('#000000', { opacity: .25 }));
+      sep.position.set(-p.w / 2 + i * step, .452, .02); g.add(sep);
+    }
+  } else if (type === 'crossseat') {
+    // ボックス／転換クロスの1脚（横幅 w に n 人）
+    const seat = new THREE.Mesh(new RoundedBoxGeometry(.5, .12, p.w, 2, .04), m); seat.position.set(0, .45, 0); g.add(seat);
+    const back = new THREE.Mesh(new RoundedBoxGeometry(.1, .75, p.w, 2, .04), m); back.position.set(-.22, .85, 0); back.rotation.z = -.12; g.add(back);
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(.06, .4, .06), mat('#888888', { metalness: .6 })); leg.position.set(0, .2, 0); g.add(leg);
+    const head = new THREE.Mesh(new THREE.BoxGeometry(.11, .12, p.w), mat('#e8e8e8')); head.position.set(-.27, 1.25, 0); head.rotation.z = -.12; g.add(head);
+  } else if (type === 'strap') {
+    const bar = new THREE.Mesh(new THREE.CylinderGeometry(.015, .015, p.w, 8), mat('#c0c4c8', { metalness: .8 }));
+    bar.rotation.z = Math.PI / 2; bar.position.y = 2.05; g.add(bar);
+    for (let i = 0; i < p.n; i++) {
+      const x = -p.w / 2 + (i + .5) * p.w / p.n;
+      const belt = new THREE.Mesh(new THREE.BoxGeometry(.03, .25, .01), mat('#ffffff')); belt.position.set(x, 1.92, 0); g.add(belt);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(.07, .012, 6, 16), m); ring.position.set(x, 1.74, 0); g.add(ring);
+    }
+  } else if (type === 'pole') {
+    const pl = new THREE.Mesh(new THREE.CylinderGeometry(p.r, p.r, p.h, 10), mat(color, { metalness: .8, roughness: .2 }));
+    pl.position.y = p.h / 2; g.add(pl);
+  } else if (type === 'rack') {
+    const bm = mat(color, { metalness: .7, roughness: .3 });
+    for (const z of [0, p.d]) {
+      const bar = new THREE.Mesh(new THREE.CylinderGeometry(.012, .012, p.w, 6), bm);
+      bar.rotation.z = Math.PI / 2; bar.position.set(0, 1.85, z); g.add(bar);
+    }
+    const shelf = new THREE.Mesh(new THREE.BoxGeometry(p.w, .01, p.d), mat('#c0c4c8', { opacity: .5 }));
+    shelf.position.set(0, 1.85, p.d / 2); g.add(shelf);
+  } else if (type === 'cab') {
+    const desk = new THREE.Mesh(new THREE.BoxGeometry(.6, .9, p.d * .7), m); desk.position.set(0, .45, 0); g.add(desk);
+    const panel = new THREE.Mesh(new THREE.BoxGeometry(.5, .05, p.d * .7), mat('#22252a'));
+    panel.position.set(-.05, .95, 0); panel.rotation.z = .35; g.add(panel);
+    const lever = new THREE.Mesh(new THREE.CylinderGeometry(.02, .02, .25, 6), mat('#cc2222'));
+    lever.position.set(.05, 1.05, -.3); g.add(lever);
+    const chair = new THREE.Mesh(new RoundedBoxGeometry(.45, .1, .45, 2, .04), mat('#3a6fb0')); chair.position.set(.65, .5, 0); g.add(chair);
+    const cb = new THREE.Mesh(new RoundedBoxGeometry(.08, .55, .45, 2, .03), mat('#3a6fb0')); cb.position.set(.88, .8, 0); g.add(cb);
   }
   g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   return g;
@@ -163,18 +230,23 @@ function createObject(data) {
   const params = { ...def.params, ...(data.params || {}) };
   const color = data.color || def.color;
   let obj;
-  if (data.type === 'bogie' || data.type === 'panto') obj = buildComposite(data.type, params, color);
-  else {
+  if (COMPOSITE.has(data.type)) obj = buildComposite(data.type, params, color);
+  else if (data.type === 'imported') {
+    const geo = new THREE.BufferGeometryLoader().parse(data.geo);
+    obj = new THREE.Mesh(geo, mat(color, { opacity: data.opacity, metalness: data.metalness, roughness: data.roughness }));
+    obj.castShadow = obj.receiveShadow = true;
+  } else {
     const isGlass = data.type === 'window';
     const isLight = data.type === 'light';
     const m = mat(color, { opacity: data.opacity ?? (isGlass ? .7 : 1), metalness: data.metalness ?? (isGlass ? .3 : .1),
       roughness: data.roughness ?? (isGlass ? .1 : .5) });
-    if (isLight) { m.emissive = new THREE.Color(color); m.emissiveIntensity = .8; }
+    if (isLight || data.type === 'clight') { m.emissive = new THREE.Color(color); m.emissiveIntensity = .8; }
     obj = new THREE.Mesh(buildGeometry(data.type, params), m);
     obj.castShadow = obj.receiveShadow = true;
   }
   obj.userData = { mb: true, id: data.id || uid++, type: data.type, params, color,
-    opacity: data.opacity, metalness: data.metalness, roughness: data.roughness };
+    opacity: data.opacity, metalness: data.metalness, roughness: data.roughness, geo: data.geo, tex: data.tex };
+  if (data.tex && obj.isMesh) applyTexture(obj, data.tex);
   uid = Math.max(uid, obj.userData.id + 1);
   obj.name = data.name || def.label;
   if (data.pos) obj.position.fromArray(data.pos);
@@ -184,12 +256,19 @@ function createObject(data) {
   return obj;
 }
 
+// 画像テクスチャ（dataURL）を貼る
+function applyTexture(o, url) {
+  const t = new THREE.TextureLoader().load(url);
+  t.colorSpace = THREE.SRGBColorSpace;
+  o.material.map = t; o.material.needsUpdate = true;
+  o.userData.tex = url;
+}
 function serializeObj(o) {
   const u = o.userData;
   return { id: u.id, type: u.type, name: o.name, params: u.params, color: u.color,
     opacity: u.opacity, metalness: u.metalness, roughness: u.roughness,
     pos: o.position.toArray(), rot: [o.rotation.x, o.rotation.y, o.rotation.z],
-    scl: o.scale.toArray(), visible: o.visible };
+    scl: o.scale.toArray(), visible: o.visible, geo: u.geo, tex: u.tex };
 }
 const serialize = () => ({ app: 'MetroBench', ver: 1, objects: root.children.map(serializeObj) });
 
@@ -200,7 +279,7 @@ function loadScene(data) {
   refreshOutliner();
 }
 function disposeObj(o) {
-  o.traverse(c => { if (c.isMesh) { c.geometry.dispose(); c.material.dispose(); } });
+  o.traverse(c => { if (c.isMesh) { c.geometry.dispose(); c.material.map?.dispose(); c.material.dispose(); } });
   o.removeFromParent();
 }
 
@@ -240,7 +319,10 @@ function redo() { if (!redoStack.length) return; undoStack.push(snapshot()); res
 let saveTimer;
 function autosave() {
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => localStorage.setItem(STORE_KEY, JSON.stringify(serialize())), 300);
+  saveTimer = setTimeout(() => {
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(serialize())); }
+    catch { toast('自動保存の容量を超えました。ファイルに保存してください'); }
+  }, 300);
 }
 
 // ---------- 選択 ----------
@@ -338,24 +420,44 @@ function templateCar(lead) {
   }
   return body;
 }
+function templateInterior() {
+  const base = 1.1, fy = base + .12, W = 2.9, list = [];
+  list.push({ type: 'floor', name: '床', pos: [0, base + .08, 0] });
+  const seatX = [-8.55, -4.35, 0, 4.35, 8.55];
+  for (const x of seatX) {
+    const w = Math.abs(x) > 8 ? 2.2 : 3.2;
+    list.push({ type: 'longseat', name: 'ロングシート', params: { w, n: w > 3 ? 7 : 3 }, pos: [x, fy, -W / 2 + .45] });
+    list.push({ type: 'longseat', name: 'ロングシート', params: { w, n: w > 3 ? 7 : 3 }, pos: [x, fy, W / 2 - .45], rot: [0, Math.PI, 0] });
+    list.push({ type: 'rack', name: '荷物棚', params: { w, d: .3 }, pos: [x, fy, -W / 2 + .12] });
+    list.push({ type: 'rack', name: '荷物棚', params: { w, d: .3 }, pos: [x, fy, W / 2 - .12], rot: [0, Math.PI, 0] });
+  }
+  for (const z of [-.55, .55]) list.push({ type: 'strap', name: 'つり革', params: { w: 18, n: 36 }, pos: [0, fy, z] });
+  for (const x of [-6.5, -2.2, 2.2, 6.5]) for (const z of [-.75, .75])
+    list.push({ type: 'pole', name: '手すり', params: { h: 2.15, r: .02 }, pos: [x + (z > 0 ? .9 : -.9), fy, z * 1.2] });
+  for (const z of [-.6, .6]) list.push({ type: 'clight', name: '室内灯', pos: [0, base + 3.0, z] });
+  list.push({ type: 'partition', name: '仕切り', pos: [9.7, fy + 1.1, 0] });
+  return list;
+}
 function insertTemplate(kind) {
   commit(() => {
     select(null);
-    const list = templateCar(kind === 'lead');
+    const list = kind === 'interior' ? templateInterior() : templateCar(kind === 'lead');
     for (const d of list) root.add(createObject(d));
   });
-  refreshOutliner(); fitView(); toast(kind === 'lead' ? '先頭車を追加' : '中間車を追加');
+  refreshOutliner(); fitView(); toast({ lead: '先頭車を追加', mid: '中間車を追加', interior: '内装を追加（断面ボタンで中が見えます）' }[kind]);
+  if (kind === 'interior' && clipMode === 0) setClip(1);
 }
 
 // ---------- UI: パレット ----------
 {
   const pal = $('#palette'); let cat = '';
   for (const [k, d] of Object.entries(PARTS)) {
+    if (d.cat === '-') continue;
     if (d.cat !== cat) { cat = d.cat; pal.insertAdjacentHTML('beforeend', `<div class="cat">${cat}</div>`); }
     const b = document.createElement('button'); b.textContent = d.label; b.onclick = () => addPart(k); pal.appendChild(b);
   }
   pal.insertAdjacentHTML('beforeend', '<div class="cat">テンプレート</div>');
-  for (const [k, l] of [['lead', '先頭車'], ['mid', '中間車']]) {
+  for (const [k, l] of [['lead', '先頭車'], ['mid', '中間車'], ['interior', '内装セット']]) {
     const b = document.createElement('button'); b.textContent = l;
     b.onclick = () => { insertTemplate(k); closeMobilePanels(); }; pal.appendChild(b);
   }
@@ -379,7 +481,7 @@ function refreshOutliner() {
 
 // ---------- UI: プロパティ ----------
 const PARAM_LABEL = { w: '長さ', h: '高さ', d: '幅', r: '半径/角', seg: '分割', slant: '傾斜', wb: '軸距',
-  gauge: '軌間', wr: '車輪径', t: '厚み', l: '長さ' };
+  gauge: '軌間', wr: '車輪径', t: '厚み', l: '長さ', n: '数' };
 const R2D = 180 / Math.PI;
 const fmt = v => +v.toFixed(3);
 
@@ -404,7 +506,8 @@ function refreshProps() {
       ${o.isMesh ? `
       <div class="row" style="margin-top:6px"><label>金属感</label><input type="range" min="0" max="1" step="0.05" id="pMetal" value="${o.material.metalness}"></div>
       <div class="row"><label>粗さ</label><input type="range" min="0" max="1" step="0.05" id="pRough" value="${o.material.roughness}"></div>
-      <div class="row"><label>不透明</label><input type="range" min="0.05" max="1" step="0.05" id="pOpac" value="${o.material.opacity}"></div>` : ''}
+      <div class="row"><label>不透明</label><input type="range" min="0.05" max="1" step="0.05" id="pOpac" value="${o.material.opacity}"></div>
+      <div class="row"><label>画像</label><button id="pTex">画像を貼る</button>${u.tex ? '<button id="pTexDel">外す</button>' : ''}</div>` : ''}
     </div>`;
   refreshPropsValues();
   const nm = $('#pName'); nm.value = o.name;
@@ -422,7 +525,7 @@ function refreshProps() {
   el.querySelectorAll('[data-p]').forEach(inp => {
     inp.onchange = () => {
       const v = parseFloat(inp.value); if (isNaN(v) || v <= 0) return;
-      commit(() => { selected.userData.params[inp.dataset.p] = inp.dataset.p === 'seg' ? Math.round(v) : v;
+      commit(() => { selected.userData.params[inp.dataset.p] = (inp.dataset.p === 'seg' || inp.dataset.p === 'n') ? Math.round(v) : v;
         const n = rebuild(selected); selected = n; });
       select(selected);
     };
@@ -439,6 +542,9 @@ function refreshProps() {
     const bindRange = (id, key) => { const r = $(id); r.onpointerdown = beginEdit; r.onchange = endEdit;
       r.oninput = () => { const v = +r.value; o.material[key] = v; u[key] = v;
         if (key === 'opacity') { o.material.transparent = v < 1; o.material.needsUpdate = true; } }; };
+    $('#pTex').onclick = () => openFile('texture');
+    if ($('#pTexDel')) $('#pTexDel').onclick = () => commit(() => {
+      o.material.map?.dispose(); o.material.map = null; o.material.needsUpdate = true; delete u.tex; refreshProps(); });
     bindRange('#pMetal', 'metalness'); bindRange('#pRough', 'roughness'); bindRange('#pOpac', 'opacity');
   }
 }
@@ -456,17 +562,24 @@ function refreshPropsValues() {
 // ---------- メニュー ----------
 const MENUS = {
   file: [['新規', () => { if (confirm('今のモデルを消して新規作成しますか？')) commit(() => loadScene({ objects: [] })); }],
-    ['開く (.json)', () => $('#fileInput').click(), 'Ctrl+O'],
+    ['開く (.json)', () => openFile('open'), 'Ctrl+O'],
     ['保存 (.json)', saveFile, 'Ctrl+S'], '-',
-    ['GLB 書き出し', () => exportGLTF(true)], ['glTF 書き出し', () => exportGLTF(false)],
-    ['OBJ 書き出し', exportOBJ], ['スクリーンショット', screenshot]],
+    ['読み込み: 3Dモデル (obj/glb/gltf/stl)', () => openFile('import')],
+    ['読み込み: 下絵画像 (png/jpg/webp)', () => openFile('image')],
+    ['読み込み: 選択に画像を貼る', () => openFile('texture')], '-',
+    ['書き出し: GLB', () => exportGLTF(true)], ['書き出し: glTF', () => exportGLTF(false)],
+    ['書き出し: OBJ', exportOBJ], ['書き出し: STL', exportSTL], ['書き出し: PLY', exportPLY], '-',
+    ['画像: PNG', () => screenshot('png')], ['画像: JPEG', () => screenshot('jpeg')], ['画像: WebP', () => screenshot('webp')],
+    ['画像: PNG（背景透過）', () => screenshot('png', true)]],
   edit: [['元に戻す', undo, 'Ctrl+Z'], ['やり直し', redo, 'Ctrl+Y'], '-',
     ['複製', () => duplicate(), 'Ctrl+D'], ['ミラー複製 (X)', () => duplicate(true)], ['削除', removeSel, 'Del'], '-',
     ['原点に移動', () => selected && commit(() => { selected.position.set(0, selected.position.y, 0); refreshPropsValues(); })],
     ['回転をリセット', () => selected && commit(() => { selected.rotation.set(0, 0, 0); refreshPropsValues(); })]],
-  add: [...Object.entries(PARTS).map(([k, d]) => [`${d.cat}: ${d.label}`, () => addPart(k)]), '-',
-    ['テンプレート: 先頭車', () => insertTemplate('lead')], ['テンプレート: 中間車', () => insertTemplate('mid')]],
+  add: [...Object.entries(PARTS).filter(([, d]) => d.cat !== '-').map(([k, d]) => [`${d.cat}: ${d.label}`, () => addPart(k)]), '-',
+    ['テンプレート: 先頭車', () => insertTemplate('lead')], ['テンプレート: 中間車', () => insertTemplate('mid')],
+    ['テンプレート: 内装セット', () => insertTemplate('interior')]],
   view: [['全体を表示', fitView, 'F'], ['選択を注視', focusSel, '.'], '-',
+    ['断面: なし', () => setClip(0)], ['断面: 側面を切る', () => setClip(1)], ['断面: 屋根を切る', () => setClip(2)], '-',
     ['グリッド 表示切替', () => grid.visible = axes.visible = !grid.visible],
     ['線路 表示切替', () => railGroup.visible = !railGroup.visible],
     ['背景 明/暗', () => scene.background.set(scene.background.getHex() === 0x2a2d32 ? 0xdfe3e8 : 0x2a2d32)]],
@@ -495,12 +608,70 @@ function download(blob, name) {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 function saveFile() { download(new Blob([JSON.stringify(serialize(), null, 1)], { type: 'application/json' }), 'train.mbench.json'); toast('保存しました'); }
+// ファイル入力の用途: open / import / image / texture / any（拡張子で自動判定）
+let fileMode = 'any';
+const ACCEPT = { open: '.json,.mbench', import: '.obj,.glb,.gltf,.stl', image: 'image/*', texture: 'image/*',
+  any: '.json,.mbench,.obj,.glb,.gltf,.stl,image/*' };
+function openFile(m) {
+  if (m === 'texture' && !selected?.isMesh) return toast('画像を貼る単体パーツを選んでください');
+  fileMode = m; const fi = $('#fileInput'); fi.accept = ACCEPT[m]; fi.click();
+}
+const readURL = f => new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(f); });
+const isImage = f => /^image\//.test(f.type) || /\.(png|jpe?g|webp|gif|bmp)$/i.test(f.name);
+async function handleFile(f, m = 'any') {
+  const ext = f.name.split('.').pop().toLowerCase();
+  try {
+    if (isImage(f)) {
+      const url = await readURL(f);
+      if (m === 'texture' && selected?.isMesh) { const o = selected; commit(() => { o.material.color.set('#ffffff'); o.userData.color = '#ffffff'; applyTexture(o, url); }); refreshProps(); refreshOutliner(); toast('画像を貼りました'); return; }
+      await addImagePlane(url, f.name); return;
+    }
+    if (ext === 'json' || ext === 'mbench') { const d = JSON.parse(await f.text()); commit(() => loadScene(d)); fitView(); toast('開きました'); return; }
+    let obj3d;
+    if (ext === 'obj') obj3d = new OBJLoader().parse(await f.text());
+    else if (ext === 'stl') obj3d = new THREE.Mesh(new STLLoader().parse(await f.arrayBuffer()));
+    else if (ext === 'glb' || ext === 'gltf') obj3d = (await new GLTFLoader().parseAsync(ext === 'glb' ? await f.arrayBuffer() : await f.text(), '')).scene;
+    else return toast('この形式には対応していません: .' + ext);
+    importObject3D(obj3d, f.name.replace(/\.[^.]+$/, ''));
+  } catch (err) { console.error(err); toast('読み込みに失敗しました'); }
+}
 $('#fileInput').onchange = async e => {
-  const f = e.target.files[0]; if (!f) return;
-  try { const d = JSON.parse(await f.text()); commit(() => loadScene(d)); fitView(); toast('読み込みました'); }
-  catch { toast('読み込みに失敗しました'); }
+  for (const f of e.target.files) await handleFile(f, fileMode);
   e.target.value = '';
 };
+// ドラッグ＆ドロップでも読み込み
+addEventListener('dragover', e => e.preventDefault());
+addEventListener('drop', async e => { e.preventDefault(); for (const f of e.dataTransfer.files) await handleFile(f, 'any'); });
+
+// 外部モデルをメッシュごとに imported パーツへ変換（位置・色を保つ）
+function importObject3D(obj3d, baseName) {
+  obj3d.updateMatrixWorld(true);
+  const meshes = []; obj3d.traverse(c => { if (c.isMesh) meshes.push(c); });
+  if (!meshes.length) return toast('メッシュが見つかりませんでした');
+  const added = [];
+  commit(() => {
+    for (const [i, m] of meshes.entries()) {
+      const g = m.geometry.clone(); g.applyMatrix4(m.matrixWorld);
+      for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k);
+      if (!g.attributes.normal) g.computeVertexNormals();
+      const mm = Array.isArray(m.material) ? m.material[0] : m.material;
+      const color = mm?.color ? '#' + mm.color.getHexString() : '#c0c4c8';
+      const o = createObject({ type: 'imported', name: meshes.length > 1 ? `${baseName} ${i + 1}` : baseName, color, geo: g.toJSON() });
+      root.add(o); added.push(o);
+    }
+  });
+  select(added[0]); refreshOutliner(); fitView(); toast(`${meshes.length} 個のメッシュを読み込みました`);
+}
+// 下絵（画像板）を追加。縦横比は画像に合わせる
+async function addImagePlane(url, name) {
+  const img = new Image(); img.src = url; await img.decode();
+  const h = 3, w = +(h * img.width / img.height).toFixed(3);
+  commit(() => {
+    const o = createObject({ type: 'image', name: '下絵 ' + name, params: { w, h }, color: '#ffffff', tex: url, pos: [0, h / 2, -3] });
+    root.add(o); select(o);
+  });
+  refreshOutliner(); toast('下絵を追加しました');
+}
 function exportGLTF(binary) {
   tc.detach();
   new GLTFExporter().parse(root, res => {
@@ -510,9 +681,27 @@ function exportGLTF(binary) {
   }, err => toast('書き出し失敗: ' + err), { binary, onlyVisible: true });
 }
 function exportOBJ() { download(new Blob([new OBJExporter().parse(root)], { type: 'text/plain' }), 'train.obj'); }
-function screenshot() {
-  tc.detach(); renderer.render(scene, camera);
-  renderer.domElement.toBlob(b => { download(b, 'train.png'); select(selected); });
+function exportSTL() { download(new Blob([new STLExporter().parse(root, { binary: true })], { type: 'model/stl' }), 'train.stl'); }
+function exportPLY() { new PLYExporter().parse(root, r => download(new Blob([r], { type: 'application/octet-stream' }), 'train.ply'), { binary: true }); }
+function screenshot(fmt = 'png', transparent = false) {
+  tc.detach();
+  const bg = scene.background, gv = grid.visible, rv = railGroup.visible;
+  if (transparent) { scene.background = null; grid.visible = axes.visible = railGroup.visible = false; renderer.setClearColor(0, 0); }
+  renderer.render(scene, camera);
+  renderer.domElement.toBlob(b => {
+    download(b, 'train.' + (fmt === 'jpeg' ? 'jpg' : fmt));
+    scene.background = bg; grid.visible = axes.visible = gv; railGroup.visible = rv; select(selected);
+  }, 'image/' + fmt, .92);
+}
+
+// ---------- 断面表示 ----------
+let clipMode = 0;
+function setClip(m) {
+  clipMode = m; CLIP.length = 0;
+  if (m === 1) CLIP.push(new THREE.Plane(new THREE.Vector3(0, 0, -1), 0));        // 手前(+Z)側を切る
+  if (m === 2) CLIP.push(new THREE.Plane(new THREE.Vector3(0, -1, 0), 3.6));      // 高さ3.6m より上を切る
+  root.traverse(c => { if (c.isMesh) c.material.needsUpdate = true; });
+  const b = $('#btnClip'); b.textContent = ['断面', '断面:側', '断面:上'][m]; b.classList.toggle('active', m > 0);
 }
 
 // ---------- 視点 ----------
@@ -557,6 +746,7 @@ $('#btnSpace').onclick = e => { tc.setSpace(tc.space === 'world' ? 'local' : 'wo
 $('#btnDup').onclick = () => duplicate();
 $('#btnMirror').onclick = () => duplicate(true);
 $('#btnDel').onclick = removeSel;
+$('#btnClip').onclick = () => setClip((clipMode + 1) % 3);
 $('#btnUndo').onclick = undo; $('#btnRedo').onclick = redo;
 
 addEventListener('keydown', e => {
@@ -566,7 +756,7 @@ addEventListener('keydown', e => {
   else if (c && k === 'y') { e.preventDefault(); redo(); }
   else if (c && k === 'd') { e.preventDefault(); duplicate(); }
   else if (c && k === 's') { e.preventDefault(); saveFile(); }
-  else if (c && k === 'o') { e.preventDefault(); $('#fileInput').click(); }
+  else if (c && k === 'o') { e.preventDefault(); openFile('open'); }
   else if (c) return;
   else if (k === 'delete' || k === 'backspace' || k === 'x') removeSel();
   else if (k === 'q') setMode('select');
@@ -574,6 +764,7 @@ addEventListener('keydown', e => {
   else if (k === 'r' || k === 'e') setMode('rotate');
   else if (k === 's') setMode('scale');
   else if (k === 'f') fitView();
+  else if (k === 'c') setClip((clipMode + 1) % 3);
   else if (k === '.') focusSel();
   else if (k === 'escape') select(null);
   else if (k === '1') setView('front'); else if (k === '3') setView('side');

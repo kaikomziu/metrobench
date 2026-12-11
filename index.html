@@ -14,7 +14,7 @@
 </head>
 <body>
 <header id="menubar">
-  <div class="logo">Metro<b>Bench</b> <span class="ver">v0.1</span></div>
+  <div class="logo">Metro<b>Bench</b> <span class="ver">v0.2</span></div>
   <div class="menu">
     <button data-menu="file">ファイル</button>
     <button data-menu="edit">編集</button>
@@ -49,6 +49,8 @@
       <button id="btnDup" title="複製 (Ctrl+D)">複製</button>
       <button id="btnMirror" title="X方向にミラー複製">ミラー</button>
       <button id="btnDel" title="削除 (Del)">削除</button>
+      <span class="sep"></span>
+      <button id="btnClip" title="断面表示で中を見る (C)">断面</button>
     </div>
     <div id="viewport"></div>
     <div id="viewCube">
@@ -72,7 +74,7 @@
   <button data-tab="rightPanel">プロパティ</button>
 </nav>
 
-<input type="file" id="fileInput" accept=".json,.mbench" hidden>
+<input type="file" id="fileInput" multiple hidden>
 <div id="toast"></div>
 
 <script type="module" src="app.js"></script>
