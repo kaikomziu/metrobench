@@ -38,4 +38,4 @@ AI ──(MCP / stdio)── metrobench-mcp ──(ws://127.0.0.1:18765)── �
 | mb_save / mb_load | JSON ファイルに保存・開く |
 | mb_depart / mb_stop | 駅メロを流して発車・停車 |
 
-ポートは環境変数 `METROBENCH_PORT` で変えられます（ページ側は 18765 固定）。
+ポートは 18765〜18769 の空いているものを自動で使います（AI を複数同時に動かしても大丈夫）。環境変数 `METROBENCH_PORT` で固定もできます。

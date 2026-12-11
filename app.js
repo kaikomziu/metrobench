@@ -80,7 +80,8 @@ function mat(color, o = {}) {
     transparent: (o.opacity ?? 1) < 1, opacity: o.opacity ?? 1, side: THREE.DoubleSide,
     clippingPlanes: CLIP, clipShadows: true });
 }
-const COMPOSITE = new Set(['bogie', 'panto', 'longseat', 'crossseat', 'strap', 'pole', 'rack', 'cab']);
+const COMPOSITE = new Set(['bogie', 'panto', 'longseat', 'crossseat', 'strap', 'pole', 'rack', 'cab',
+  'thrudoor', 'antenna', 'mirror', 'jumper', 'tightcoupler', 'horn', 'wiper', 'skirt']);
 
 // 各パーツは params から geometry を作る（シリアライズ可能に）
 const PARTS = {
@@ -101,6 +102,23 @@ const PARTS = {
   light:    { cat: '電車', label: 'ライト', color: '#fff3b0', params: { r: .15, d: .08 } },
   aircon:   { cat: '電車', label: 'クーラー', color: '#c0c4c8', params: { w: 2.4, h: .4, d: 1.6 } },
   coupler:  { cat: '電車', label: '連結器', color: '#2b2b2b', params: { l: .6 } },
+  // ---- 先頭車まわり ----
+  streamnose: { cat: '先頭', label: '流線形ノーズ', color: '#e8e8e8', params: { l: 4, h: 2.6, d: 2.9 } },
+  frontglass: { cat: '先頭', label: '曲面ガラス',   color: '#2a3b4f', params: { r: 1.6, h: 1.1, arc: 100 } },
+  destsign:   { cat: '先頭', label: '行先表示',     color: '#111111', params: { w: .04, h: .32, d: 1.2 }, text: '回送', textColor: '#ff9a1f', emissive: true },
+  typesign:   { cat: '先頭', label: '種別表示',     color: '#c8102e', params: { w: .04, h: .26, d: .55 }, text: '快速', textColor: '#ffffff', emissive: true },
+  headmark:   { cat: '先頭', label: 'ヘッドマーク', color: '#1f6fd1', params: { r: .45, t: .06 }, text: 'MB', textColor: '#ffffff' },
+  headlight2: { cat: '先頭', label: '角形ライト',   color: '#fff3b0', params: { w: .06, h: .14, d: .32 }, emissive: true },
+  taillight:  { cat: '先頭', label: '尾灯',         color: '#ff2a2a', params: { w: .05, h: .1, d: .18 }, emissive: true },
+  skirt:      { cat: '先頭', label: 'スカート',     color: '#3a3d42', params: { w: .5, h: .75, d: 2.6 } },
+  thrudoor:   { cat: '先頭', label: '貫通扉',       color: '#c0c4c8', params: { w: .7, h: 1.85 } },
+  wiper:      { cat: '先頭', label: 'ワイパー',     color: '#222222', params: { l: .7 } },
+  fhandrail:  { cat: '先頭', label: '前面手すり',   color: '#c0c4c8', params: { w: .5, r: .015 } },
+  horn:       { cat: '先頭', label: '汽笛',         color: '#888888', params: { l: .35 } },
+  antenna:    { cat: '先頭', label: '無線アンテナ', color: '#555555', params: { h: .35 } },
+  mirror:     { cat: '先頭', label: 'サイドミラー', color: '#2b2b2b', params: { l: .4 } },
+  jumper:     { cat: '先頭', label: 'ジャンパ栓',   color: '#2b2b2b', params: { n: 3 } },
+  tightcoupler: { cat: '先頭', label: '密着連結器', color: '#2b2b2b', params: { l: .8 } },
   floor:    { cat: '内装', label: '床',       color: '#8a8f96', params: { w: 19.5, h: .08, d: 2.7 } },
   longseat: { cat: '内装', label: 'ロングシート', color: '#3a6fb0', params: { w: 3, n: 7 } },
   crossseat:{ cat: '内装', label: 'クロスシート', color: '#b0453a', params: { w: .95, n: 2 } },
@@ -147,6 +165,25 @@ function buildGeometry(type, p) {
     case 'coupler': return new THREE.BoxGeometry(p.l, .2, .25);
     case 'floor': case 'partition': case 'clight': return new THREE.BoxGeometry(p.w, p.h, p.d);
     case 'image': return new THREE.PlaneGeometry(p.w, p.h);
+    case 'destsign': case 'typesign': case 'headlight2': case 'taillight':
+      return new RoundedBoxGeometry(p.w, p.h, p.d, 2, Math.min(p.w, p.h, p.d) * .3);
+    case 'headmark': { const g = new THREE.CylinderGeometry(p.r, p.r, p.t, 40); g.rotateZ(Math.PI / 2); return g; }
+    case 'streamnose': {
+      // 上半分の楕円体を -X 側へ（底面が原点）
+      const g = new THREE.SphereGeometry(1, 40, 20, -Math.PI / 2, Math.PI, 0, Math.PI / 2);
+      g.scale(p.l, p.h, p.d / 2); return g;
+    }
+    case 'frontglass': {
+      // 縦軸の円柱の一部（-X 向きに膨らむ）
+      const a = p.arc * Math.PI / 180;
+      const g = new THREE.CylinderGeometry(p.r, p.r, p.h, 32, 1, true, -Math.PI / 2 - a / 2, a);
+      g.translate(p.r, 0, 0); return g;
+    }
+    case 'fhandrail': {
+      const c = new THREE.CatmullRomCurve3([new THREE.Vector3(.08, 0, -p.w / 2), new THREE.Vector3(0, 0, -p.w / 2 + .05),
+        new THREE.Vector3(0, 0, p.w / 2 - .05), new THREE.Vector3(.08, 0, p.w / 2)], false, 'catmullrom', .1);
+      return new THREE.TubeGeometry(c, 24, p.r, 8, false);
+    }
   }
   return null;
 }
@@ -177,6 +214,41 @@ function buildComposite(type, p, color) {
     a2.rotation.z = .6; g.add(a2);
     const shoe = new THREE.Mesh(new THREE.BoxGeometry(.15, .05, p.w), m);
     shoe.position.set(0, p.h, 0); g.add(shoe);
+  } else if (type === 'thrudoor') {
+    const d = new THREE.Mesh(new THREE.BoxGeometry(.05, p.h, p.w), m); d.position.y = p.h / 2; g.add(d);
+    const w = new THREE.Mesh(new THREE.BoxGeometry(.06, p.h * .35, p.w * .7), mat('#2a3b4f', { opacity: .75, roughness: .1 }));
+    w.position.y = p.h * .72; g.add(w);
+    const hd = new THREE.Mesh(new THREE.BoxGeometry(.08, .03, .12), mat('#888888', { metalness: .8 })); hd.position.set(-.04, p.h * .48, p.w * .35); g.add(hd);
+  } else if (type === 'wiper') {
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(.02, p.l, .025), m); arm.position.y = p.l / 2; arm.rotation.x = .35; g.add(arm);
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(.015, p.l * .8, .02), m); blade.position.set(-.01, p.l * .62, -.1); arm.rotation.x = .35; blade.rotation.x = .35; g.add(blade);
+    const hub = new THREE.Mesh(new THREE.CylinderGeometry(.03, .03, .04, 12), m); hub.rotation.z = Math.PI / 2; g.add(hub);
+  } else if (type === 'skirt') {
+    // 前から見て台形、横から見て前に傾いた排障器
+    const s = new THREE.Shape(); s.moveTo(0, 0); s.lineTo(p.w, 0); s.lineTo(p.w, p.h); s.lineTo(p.w * .25, p.h); s.closePath();
+    const geo = new THREE.ExtrudeGeometry(s, { depth: p.d, bevelEnabled: false }); geo.translate(-p.w, 0, -p.d / 2);
+    const sk = new THREE.Mesh(geo, m); g.add(sk);
+    const plate = new THREE.Mesh(new THREE.BoxGeometry(.04, .12, p.d * .9), mat('#555555', { metalness: .6 })); plate.position.set(-p.w + .02, .08, 0); g.add(plate);
+  } else if (type === 'horn') {
+    const b = new THREE.Mesh(new THREE.CylinderGeometry(.04, .04, p.l * .6, 12), m); b.rotation.z = Math.PI / 2; b.position.x = p.l * .1; g.add(b);
+    const bell = new THREE.Mesh(new THREE.CylinderGeometry(.04, .09, p.l * .4, 16, 1, true), m); bell.rotation.z = Math.PI / 2; bell.position.x = -p.l * .4; g.add(bell);
+  } else if (type === 'antenna') {
+    const base = new THREE.Mesh(new THREE.BoxGeometry(.25, .05, .15), m); base.position.y = .025; g.add(base);
+    for (const x of [-.08, .08]) { const r = new THREE.Mesh(new THREE.CylinderGeometry(.008, .008, p.h, 6), m); r.position.set(x, p.h / 2, 0); g.add(r); }
+    const top = new THREE.Mesh(new THREE.BoxGeometry(.3, .02, .02), m); top.position.y = p.h; g.add(top);
+  } else if (type === 'mirror') {
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(.04, .04, p.l), m); arm.position.z = p.l / 2; g.add(arm);
+    const box = new THREE.Mesh(new RoundedBoxGeometry(.12, .2, .1, 2, .02), m); box.position.set(-.02, 0, p.l); g.add(box);
+  } else if (type === 'jumper') {
+    for (let i = 0; i < p.n; i++) {
+      const c = new THREE.Mesh(new THREE.CylinderGeometry(.045, .045, .12, 12), m); c.rotation.z = Math.PI / 2; c.position.set(-.06, 0, (i - (p.n - 1) / 2) * .13); g.add(c);
+      const hose = new THREE.Mesh(new THREE.TorusGeometry(.12, .015, 6, 16, Math.PI), m); hose.position.set(-.1, -.12, (i - (p.n - 1) / 2) * .13); hose.rotation.set(0, Math.PI / 2, Math.PI); g.add(hose);
+    }
+  } else if (type === 'tightcoupler') {
+    const shank = new THREE.Mesh(new THREE.BoxGeometry(p.l, .14, .16), m); shank.position.x = -p.l / 2; g.add(shank);
+    const head = new THREE.Mesh(new THREE.BoxGeometry(.18, .32, .36), m); head.position.x = -p.l; g.add(head);
+    const pin = new THREE.Mesh(new THREE.ConeGeometry(.05, .12, 10), m); pin.rotation.z = Math.PI / 2; pin.position.set(-p.l - .14, 0, .08); g.add(pin);
+    const elec = new THREE.Mesh(new THREE.BoxGeometry(.16, .14, .3), mat('#444444')); elec.position.set(-p.l + .02, -.26, 0); g.add(elec);
   } else if (type === 'longseat') {
     // 進行方向(X)に長い座席。背もたれは -Z 側
     const seat = new THREE.Mesh(new RoundedBoxGeometry(p.w, .12, .5, 2, .04), m); seat.position.set(0, .45, 0); g.add(seat);
@@ -242,11 +314,19 @@ function createObject(data) {
     const isLight = data.type === 'light';
     const m = mat(color, { opacity: data.opacity ?? (isGlass ? .7 : 1), metalness: data.metalness ?? (isGlass ? .3 : .1),
       roughness: data.roughness ?? (isGlass ? .1 : .5) });
-    if (isLight || data.type === 'clight') { m.emissive = new THREE.Color(color); m.emissiveIntensity = .8; }
+    if (isLight || data.type === 'clight' || def.emissive) { m.emissive = new THREE.Color(color); m.emissiveIntensity = def.text ? .25 : .8; }
+    if (data.type === 'frontglass') { m.transparent = true; m.opacity = data.opacity ?? .75; m.metalness = data.metalness ?? .3; m.roughness = data.roughness ?? .1; }
+    if (def.text) {
+      // 文字入り表示: 地の色＝パーツの色、文字色は textColor
+      const txt = data.text ?? def.text, tc = data.textColor || def.textColor;
+      m.map = textTexture(txt, color, tc, data.type === 'headmark' ? 1 : params.d / params.h, data.type === 'headmark');
+      m.color.set('#ffffff'); m.emissive.set(tc); m.emissiveMap = m.map; m.emissiveIntensity = def.emissive ? .9 : .15;
+    }
     obj = new THREE.Mesh(buildGeometry(data.type, params), m);
     obj.castShadow = obj.receiveShadow = true;
   }
   obj.userData = { mb: true, id: data.id || uid++, type: data.type, params, color,
+    text: def.text ? (data.text ?? def.text) : undefined, textColor: def.text ? (data.textColor || def.textColor) : undefined,
     opacity: data.opacity, metalness: data.metalness, roughness: data.roughness, geo: data.geo, tex: data.tex };
   if (data.tex && obj.isMesh) applyTexture(obj, data.tex);
   uid = Math.max(uid, obj.userData.id + 1);
@@ -258,6 +338,22 @@ function createObject(data) {
   return obj;
 }
 
+// 文字入りテクスチャ（行先・種別・ヘッドマーク）
+function textTexture(text, bg, fg, aspect, round) {
+  const H = 128, W = Math.round(Math.min(8, Math.max(1, aspect)) * H);
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const c = cv.getContext('2d');
+  c.fillStyle = bg; c.fillRect(0, 0, W, H);
+  if (round) { c.strokeStyle = fg; c.lineWidth = 8; c.beginPath(); c.arc(W / 2, H / 2, H / 2 - 8, 0, Math.PI * 2); c.stroke(); }
+  c.fillStyle = fg; c.textAlign = 'center'; c.textBaseline = 'middle';
+  let size = H * (round ? .42 : .72);
+  c.font = `bold ${size}px "Hiragino Sans","Noto Sans JP","Yu Gothic",sans-serif`;
+  const maxW = (round ? H * .8 : W * .92);
+  while (c.measureText(text).width > maxW && size > 10) { size -= 2; c.font = `bold ${size}px "Hiragino Sans","Noto Sans JP","Yu Gothic",sans-serif`; }
+  c.fillText(text, W / 2, H / 2 + 2);
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return t;
+}
 // 画像テクスチャ（dataURL）を貼る
 function applyTexture(o, url) {
   const t = new THREE.TextureLoader().load(url);
@@ -270,7 +366,7 @@ function serializeObj(o) {
   return { id: u.id, type: u.type, name: o.name, params: u.params, color: u.color,
     opacity: u.opacity, metalness: u.metalness, roughness: u.roughness,
     pos: o.position.toArray(), rot: [o.rotation.x, o.rotation.y, o.rotation.z],
-    scl: o.scale.toArray(), visible: o.visible, geo: u.geo, tex: u.tex };
+    scl: o.scale.toArray(), visible: o.visible, geo: u.geo, tex: u.tex, text: u.text, textColor: u.textColor };
 }
 const serialize = () => ({ app: 'MetroBench', ver: 1, objects: root.children.map(serializeObj) });
 
@@ -397,7 +493,8 @@ function templateCar(lead) {
   body.push({ type: 'body', name: '車体', params: { w: bodyL, h: H, d: W, r: .3 }, color, pos: [cx, base + H / 2, 0] });
   if (lead) body.push({ type: 'nose', name: '先頭部', params: { w: 2.5, h: H, d: W, slant: .55 }, color,
     pos: [-L / 2 + 1.25, base + H / 2, 0], rot: [0, Math.PI, 0] });
-  body.push({ type: 'roof', name: '屋根', params: { w: L - .4, d: W - .1, h: .3 }, color: '#c0c4c8', pos: [0, base + H, 0] });
+  // 先頭車は先頭部にかからないよう屋根を短く
+  body.push({ type: 'roof', name: '屋根', params: { w: lead ? L - 2.9 : L - .4, d: W - .1, h: .3 }, color: '#c0c4c8', pos: [lead ? 1.25 : 0, base + H, 0] });
   body.push({ type: 'stripe', name: '帯', params: { w: L - .1, h: .3, d: W + .04 }, color: line, pos: [0, base + 1.1, 0] });
   const doorsX = [-6.5, -2.2, 2.2, 6.5];
   for (const z of [1, -1]) {
@@ -413,10 +510,24 @@ function templateCar(lead) {
   body.push({ type: 'aircon', name: 'クーラー', pos: [3, base + H + .25, 0] });
   body.push({ type: 'aircon', name: 'クーラー', pos: [-3, base + H + .25, 0] });
   if (lead) {
-    body.push({ type: 'window', name: '前面窓', params: { w: .06, h: 1.1, d: 2.4 }, color: '#2a3b4f',
-      pos: [-L / 2 + .55, base + 2.15, 0], rot: [0, 0, -0.5] });
-    for (const z of [.95, -.95]) body.push({ type: 'light', name: 'ライト', pos: [-L / 2 + .02, base + 1.1, z] });
-    body.push({ type: 'coupler', name: '連結器', pos: [-L / 2 - .2, .85, 0] });
+    // 先頭部の曲面に沿って配置（位置は先頭部の形から計算した値）
+    body.push({ type: 'window', name: '前面窓', params: { w: .06, h: 1.0, d: 2.3 }, color: '#2a3b4f',
+      pos: [-9.81, base + 2.4, 0], rot: [0, 0, -0.445] });
+    const fx = -L / 2 - .06; // 前面の位置（先頭部の面取りより少し外）
+    for (const z of [.95, -.95]) {
+      body.push({ type: 'headlight2', name: '前照灯', pos: [fx - .01, base + 1.15, z] });
+      body.push({ type: 'taillight', name: '尾灯', pos: [fx - .01, base + 1.15, z * 1.28] });
+      body.push({ type: 'fhandrail', name: '前面手すり', params: { w: .45, r: .015 }, pos: [fx - .08, base + .75, z * .72] });
+      body.push({ type: 'jumper', name: 'ジャンパ栓', params: { n: 2 }, pos: [fx - .02, .95, z * .75] });
+    }
+    body.push({ type: 'typesign', name: '種別表示', pos: [fx - .02, base + 1.15, 0] });
+    body.push({ type: 'destsign', name: '行先表示', text: 'メトロ中央', pos: [-9.46, base + 2.86, 0], rot: [0, 0, -0.825] });
+    for (const z of [.55, -.55]) body.push({ type: 'wiper', name: 'ワイパー', params: { l: .6 }, pos: [-9.94, base + 2.03, z], rot: [0, 0, -0.267] });
+    body.push({ type: 'skirt', name: 'スカート', pos: [fx + .35, .3, 0] });
+    body.push({ type: 'tightcoupler', name: '密着連結器', pos: [fx + .1, .85, 0] });
+    body.push({ type: 'horn', name: '汽笛', pos: [fx + .6, .95, -.95] });
+    body.push({ type: 'antenna', name: '無線アンテナ', pos: [-7.6, base + H + .02, 0] });
+    for (const z of [1, -1]) body.push({ type: 'mirror', name: 'サイドミラー', params: { l: .25 }, pos: [fx + 1.6, base + 2.3, z * (W / 2)], rot: [0, z > 0 ? 0 : Math.PI, 0] });
   } else {
     body.push({ type: 'panto', name: 'パンタグラフ', pos: [6.9, base + H + .3, 0] });
   }
@@ -495,7 +606,9 @@ function refreshProps() {
   el.innerHTML = `
     <div class="prop-group"><h4>オブジェクト</h4>
       <div class="row"><label>名前</label><input id="pName"></div>
-      <div class="row"><label>種類</label><span>${PARTS[u.type].label}</span></div></div>
+      <div class="row"><label>種類</label><span>${PARTS[u.type].label}</span></div>
+      ${u.text !== undefined ? `<div class="row"><label>文字</label><input id="pText"></div>
+      <div class="row"><label>文字色</label><input type="color" id="pTextColor" value="${u.textColor}"></div>` : ''}</div>
     <div class="prop-group"><h4>トランスフォーム</h4>
       <div class="row"><label>位置</label>${xyz('pos')}</div>
       <div class="row"><label>回転°</label>${xyz('rot')}</div>
@@ -513,6 +626,12 @@ function refreshProps() {
     </div>`;
   refreshPropsValues();
   const nm = $('#pName'); nm.value = o.name;
+  if ($('#pText')) {
+    $('#pText').value = u.text;
+    const reText = () => { commit(() => { selected = rebuild(selected); }); select(selected); };
+    $('#pText').onchange = e => { u.text = e.target.value.slice(0, 30); reText(); };
+    $('#pTextColor').onchange = e => { u.textColor = e.target.value; reText(); };
+  }
   nm.onfocus = beginEdit; nm.oninput = () => { o.name = nm.value; }; nm.onchange = () => { endEdit(); refreshOutliner(); };
   el.querySelectorAll('[data-t]').forEach(inp => {
     inp.onfocus = beginEdit;
@@ -534,6 +653,7 @@ function refreshProps() {
   });
   const setColor = c => commit(() => {
     u.color = c;
+    if (u.text !== undefined) { selected = rebuild(selected); setTimeout(() => select(selected)); return; }
     o.traverse(m => { if (m.isMesh && (o.isMesh || m.material.color.getHexString() !== '555555')) {
       m.material.color.set(c); if (u.type === 'light') m.material.emissive.set(c); } });
     refreshOutliner(); $('#pColor').value = c;
@@ -849,7 +969,7 @@ function aiScene() {
     scl: o.scale.toArray().map(r), visible: o.visible ? undefined : false }));
 }
 function aiCatalog() {
-  return Object.fromEntries(Object.entries(PARTS).filter(([, d]) => d.cat !== '-').map(([k, d]) => [k, { label: d.label, params: d.params }]));
+  return Object.fromEntries(Object.entries(PARTS).filter(([, d]) => d.cat !== '-').map(([k, d]) => [k, { label: d.label, params: d.params, ...(d.text ? { text: d.text, textColor: d.textColor } : {}) }]));
 }
 const num3 = a => Array.isArray(a) && a.length === 3 && a.every(v => Number.isFinite(+v)) ? a.map(Number) : null;
 const hex = c => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c) ? c : null;
@@ -871,7 +991,8 @@ function applyAiOps(ops) {
           const rot = num3(op.rot);
           const o = createObject({ type: op.type, name: typeof op.name === 'string' ? op.name.slice(0, 60) : undefined,
             params: cleanParams(op.type, op.params), color: hex(op.color) || undefined, pos: num3(op.pos) || [0, 0, 0],
-            rot: rot ? rot.map(v => v / R2D) : undefined, scl: num3(op.scl) || undefined });
+            rot: rot ? rot.map(v => v / R2D) : undefined, scl: num3(op.scl) || undefined,
+            text: typeof op.text === 'string' ? op.text.slice(0, 30) : undefined, textColor: hex(op.textColor) || undefined });
           root.add(o); last = o; st.add++;
         } else if (op.op === 'update' || op.op === 'delete') {
           let o = root.children.find(c => c.userData.id === +op.id); if (!o) continue;
@@ -883,6 +1004,8 @@ function applyAiOps(ops) {
           const u = o.userData; let rb = false;
           if (op.params && u.type !== 'imported') { Object.assign(u.params, cleanParams(u.type, op.params)); rb = true; }
           if (hex(op.color)) { u.color = hex(op.color); rb = true; }
+          if (u.text !== undefined && typeof op.text === 'string') { u.text = op.text.slice(0, 30); rb = true; }
+          if (u.text !== undefined && hex(op.textColor)) { u.textColor = hex(op.textColor); rb = true; }
           for (const k of ['metalness', 'roughness', 'opacity']) if (Number.isFinite(+op[k]) && op[k] !== undefined && op[k] !== null) { u[k] = Math.min(1, Math.max(0, +op[k])); rb = true; }
           if (rb) o = rebuild(o);
           last = o; st.update++;

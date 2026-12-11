@@ -7,7 +7,8 @@ import { WebSocketServer } from 'ws';
 import { z } from 'zod';
 import { writeFile, readFile } from 'node:fs/promises';
 
-const PORT = +(process.env.METROBENCH_PORT || 18765);
+// AI を複数同時に動かしても大丈夫なように、空いているポートを 18765〜18769 から選ぶ
+const PORTS = process.env.METROBENCH_PORT ? [+process.env.METROBENCH_PORT] : [18765, 18766, 18767, 18768, 18769];
 const SITE = 'https://kaikomziu.github.io/metrobench/';
 const ALLOW = [/^https:\/\/kaikomziu\.github\.io$/, /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/];
 const log = (...a) => console.error('[metrobench-mcp]', ...a); // stdout は MCP 用なので stderr に
@@ -15,11 +16,16 @@ const log = (...a) => console.error('[metrobench-mcp]', ...a); // stdout は MCP
 // ---------- ページとの橋渡し ----------
 let page = null, seq = 0;
 const waiting = new Map();
-const wss = new WebSocketServer({ host: '127.0.0.1', port: PORT,
-  verifyClient: ({ origin }) => ALLOW.some(r => r.test(origin || '')) });
-wss.on('listening', () => log(`ページの接続を待っています ws://127.0.0.1:${PORT}`));
-wss.on('error', e => log('WebSocket エラー:', e.message));
-wss.on('connection', ws => {
+function listen(i = 0) {
+  if (i >= PORTS.length) return log('空いているポートがありません（18765〜18769 がすべて使用中）');
+  const wss = new WebSocketServer({ host: '127.0.0.1', port: PORTS[i],
+    verifyClient: ({ origin }) => ALLOW.some(r => r.test(origin || '')) });
+  wss.on('listening', () => log(`ページの接続を待っています ws://127.0.0.1:${PORTS[i]}`));
+  wss.on('error', e => { if (e.code === 'EADDRINUSE') { wss.close(); listen(i + 1); } else log('WebSocket エラー:', e.message); });
+  wss.on('connection', onPage);
+}
+listen();
+function onPage(ws) {
   page?.close(); page = ws; log('ページが接続しました');
   ws.on('message', buf => {
     let m; try { m = JSON.parse(buf); } catch { return; }
@@ -28,7 +34,7 @@ wss.on('connection', ws => {
     m.error ? w.rej(new Error(m.error)) : w.res(m.result);
   });
   ws.on('close', () => { if (page === ws) page = null; log('ページが切断しました'); });
-});
+}
 function call(method, params = {}, timeout = 20000) {
   if (!page || page.readyState !== 1) return Promise.reject(new Error(
     `MetroBench のページにつながっていません。ブラウザで ${SITE} を開き、右上の「MCP」ボタンを押して緑にしてください。`));
@@ -57,6 +63,7 @@ const op = z.object({
   type: z.string().optional().describe('add のときのパーツ種類（mb_get_catalog のキー）'),
   name: z.string().optional(), params: z.record(z.number()).optional().describe('形状。w=長さ(X) h=高さ(Y) d=幅(Z) など'),
   color: z.string().optional().describe('#rrggbb'), pos: vec3.optional(), rot: vec3.optional().describe('度'), scl: vec3.optional(),
+  text: z.string().optional().describe('行先表示・種別表示・ヘッドマークの文字'), textColor: z.string().optional(),
   visible: z.boolean().optional(), metalness: z.number().optional(), roughness: z.number().optional(), opacity: z.number().optional(),
 });
 

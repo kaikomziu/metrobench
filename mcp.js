@@ -1,7 +1,7 @@
 // MCP 接続: 手元で動く metrobench-mcp（ws://127.0.0.1:18765）とつなぎ、外部の AI からの操作を受け付ける
-const PORT = 18765, KEY = 'metrobench.mcp';
+const KEY = 'metrobench.mcp';
 const btn = document.querySelector('#btnMCP');
-let ws = null, enabled = localStorage.getItem(KEY) === '1', timer = null, warned = false;
+let enabled = localStorage.getItem(KEY) === '1', timer = null, warned = false;
 
 const toast = msg => { const t = document.querySelector('#toast'); t.textContent = msg; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 2200); };
 function paint(state) {
@@ -18,7 +18,8 @@ const METHODS = {
   select: ({ id }) => { MB.selectById(id); return true; },
   fitView: () => { MB.fitView(); return true; },
   setView: ({ view }) => { MB.setView(view); return true; },
-  screenshot: async () => { await new Promise(r => requestAnimationFrame(r)); return MB.screenshot(); },
+  // 画面が裏に回っていると requestAnimationFrame が来ないので、待つのは最大 0.1 秒
+  screenshot: async () => { await Promise.race([new Promise(r => requestAnimationFrame(r)), new Promise(r => setTimeout(r, 100))]); return MB.screenshot(); },
   exportJson: () => MB.serialize(),
   loadJson: ({ data }) => { MB.loadJson(data); return true; },
   depart: async ({ melody, speed, length, voice }) => {
@@ -30,29 +31,38 @@ const METHODS = {
   stop: () => { window.MBDepart?.stop(); return true; },
 };
 
+// サーバーは 18765〜18769 のどれかで待っている（AI を複数動かすと複数ある）ので全部につなぐ
+const PORTS = [18765, 18766, 18767, 18768, 18769];
+const socks = new Map(); // port → WebSocket（接続済み）
+const repaint = () => paint(!enabled ? 'off' : socks.size ? 'on' : 'wait');
+function connectPort(port) {
+  if (!enabled || socks.has(port)) return;
+  let s; try { s = new WebSocket(`ws://127.0.0.1:${port}`); } catch { return; }
+  s.onopen = () => {
+    const first = !socks.size; socks.set(port, s); warned = false; repaint();
+    s.send(JSON.stringify({ hello: 'metrobench', version: document.querySelector('.ver')?.textContent }));
+    if (first) toast('MCP に接続しました');
+  };
+  s.onmessage = async e => {
+    let m; try { m = JSON.parse(e.data); } catch { return; }
+    if (!m.id || !METHODS[m.method]) return s.send(JSON.stringify({ id: m.id, error: '不明な操作: ' + m.method }));
+    try { s.send(JSON.stringify({ id: m.id, result: await METHODS[m.method](m.params || {}) })); }
+    catch (err) { s.send(JSON.stringify({ id: m.id, error: String(err?.message || err) })); }
+  };
+  s.onclose = () => { if (socks.get(port) === s) socks.delete(port); repaint(); };
+  s.onerror = () => {};
+}
 function connect() {
   clearTimeout(timer);
-  if (!enabled) return paint('off');
-  paint('wait');
-  try { ws = new WebSocket(`ws://127.0.0.1:${PORT}`); } catch { return retry(); }
-  ws.onopen = () => { paint('on'); warned = false; ws.send(JSON.stringify({ hello: 'metrobench', version: document.querySelector('.ver')?.textContent })); toast('MCP に接続しました'); };
-  ws.onmessage = async e => {
-    let m; try { m = JSON.parse(e.data); } catch { return; }
-    if (!m.id || !METHODS[m.method]) return ws.send(JSON.stringify({ id: m.id, error: '不明な操作: ' + m.method }));
-    try { ws.send(JSON.stringify({ id: m.id, result: await METHODS[m.method](m.params || {}) })); }
-    catch (err) { ws.send(JSON.stringify({ id: m.id, error: String(err?.message || err) })); }
-  };
-  ws.onclose = () => { ws = null; if (enabled) retry(); else paint('off'); };
-  ws.onerror = () => {};
-}
-function retry() {
-  paint('wait');
-  if (!warned) { warned = true; toast('MCP サーバーを待っています（AI 側で metrobench-mcp を起動してください）'); }
-  timer = setTimeout(connect, 3000);
+  repaint();
+  if (!enabled) return;
+  PORTS.forEach(connectPort);
+  if (!socks.size && !warned) { warned = true; toast('MCP サーバーを待っています（AI 側で metrobench-mcp を起動してください）'); }
+  timer = setTimeout(connect, 3000); // 新しく起動したサーバーも拾う
 }
 btn.onclick = () => {
   enabled = !enabled; localStorage.setItem(KEY, enabled ? '1' : '0');
-  if (!enabled) { ws?.close(); clearTimeout(timer); paint('off'); toast('MCP 接続をやめました'); }
+  if (!enabled) { socks.forEach(s => s.close()); socks.clear(); clearTimeout(timer); paint('off'); toast('MCP 接続をやめました'); }
   else connect();
 };
 // window.MB の準備を待ってから
