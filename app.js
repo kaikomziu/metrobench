@@ -892,4 +892,7 @@ function applyAiOps(ops) {
   if (last && root.children.includes(last)) select(last); else refreshOutliner();
   return st;
 }
-window.MB = { railGroup, orbit, tc, getCamera: () => camera, deselect: () => select(null), scene, root, serialize, aiScene, aiCatalog, applyAiOps, undo, getSelectedId: () => selected?.userData.id ?? null, fitView };
+window.MB = { setView, selectById: id => select(root.children.find(o => o.userData.id === +id) || null),
+  loadJson: d => { commit(() => loadScene(d)); fitView(); },
+  screenshot: () => { tc.detach(); renderer.render(scene, camera); const u = renderer.domElement.toDataURL('image/png'); select(selected); return u; },
+  railGroup, orbit, tc, getCamera: () => camera, deselect: () => select(null), scene, root, serialize, aiScene, aiCatalog, applyAiOps, undo, getSelectedId: () => selected?.userData.id ?? null, fitView };

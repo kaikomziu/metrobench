@@ -158,3 +158,9 @@ input[type=range]{padding:0}
 @media (max-width:800px){
   #departPanel{left:0;right:0;top:auto;bottom:0;width:auto;border-radius:10px 10px 0 0;max-height:75%;overflow-y:auto}
 }
+
+/* MCP 接続ボタン */
+.mcp-btn{border:1px solid var(--line)!important;font-size:11px!important}
+.mcp-btn::before{content:'';display:inline-block;width:7px;height:7px;border-radius:50%;background:#666;margin-right:5px;vertical-align:1px}
+.mcp-btn.wait::before{background:#f5a623}
+.mcp-btn.on::before{background:#3ddc84;box-shadow:0 0 6px #3ddc84}
