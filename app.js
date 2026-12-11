@@ -10,6 +10,8 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { STLLoader } from 'three/addons/loaders/STLLoader.js';
 import { STLExporter } from 'three/addons/exporters/STLExporter.js';
 import { PLYExporter } from 'three/addons/exporters/PLYExporter.js';
+import { MTLLoader } from 'three/addons/loaders/MTLLoader.js';
+import { openExportDialog } from './compat.js';
 
 const $ = s => document.querySelector(s);
 const STORE_KEY = 'metrobench.autosave';
@@ -567,6 +569,7 @@ const MENUS = {
     ['読み込み: 3Dモデル (obj/glb/gltf/stl)', () => openFile('import')],
     ['読み込み: 下絵画像 (png/jpg/webp)', () => openFile('image')],
     ['読み込み: 選択に画像を貼る', () => openFile('texture')], '-',
+    ['互換書き出し（Unity / Blender…）', () => openExportDialog(root, download, toast), 'Ctrl+E'],
     ['書き出し: GLB', () => exportGLTF(true)], ['書き出し: glTF', () => exportGLTF(false)],
     ['書き出し: OBJ', exportOBJ], ['書き出し: STL', exportSTL], ['書き出し: PLY', exportPLY], '-',
     ['画像: PNG', () => screenshot('png')], ['画像: JPEG', () => screenshot('jpeg')], ['画像: WebP', () => screenshot('webp')],
@@ -610,8 +613,8 @@ function download(blob, name) {
 function saveFile() { download(new Blob([JSON.stringify(serialize(), null, 1)], { type: 'application/json' }), 'train.mbench.json'); toast('保存しました'); }
 // ファイル入力の用途: open / import / image / texture / any（拡張子で自動判定）
 let fileMode = 'any';
-const ACCEPT = { open: '.json,.mbench', import: '.obj,.glb,.gltf,.stl', image: 'image/*', texture: 'image/*',
-  any: '.json,.mbench,.obj,.glb,.gltf,.stl,image/*' };
+const ACCEPT = { open: '.json,.mbench', import: '.obj,.mtl,.glb,.gltf,.stl,image/*', image: 'image/*', texture: 'image/*',
+  any: '.json,.mbench,.obj,.mtl,.glb,.gltf,.stl,image/*' };
 function openFile(m) {
   if (m === 'texture' && !selected?.isMesh) return toast('画像を貼る単体パーツを選んでください');
   fileMode = m; const fi = $('#fileInput'); fi.accept = ACCEPT[m]; fi.click();
@@ -635,16 +638,42 @@ async function handleFile(f, m = 'any') {
     importObject3D(obj3d, f.name.replace(/\.[^.]+$/, ''));
   } catch (err) { console.error(err); toast('読み込みに失敗しました'); }
 }
+// 複数ファイル: OBJ+MTL(+テクスチャ) の組は一緒に読む
+async function handleFiles(list, m) {
+  const files = [...list];
+  const objs = files.filter(f => /\.obj$/i.test(f.name)), mtls = files.filter(f => /\.mtl$/i.test(f.name));
+  if (objs.length && mtls.length) {
+    for (const f of objs) await loadObjWithMtl(f, mtls, files);
+    return;
+  }
+  for (const f of files) if (!/\.mtl$/i.test(f.name)) await handleFile(f, m);
+}
+async function loadObjWithMtl(objFile, mtls, all) {
+  try {
+    // テクスチャはファイル名で一緒に選んだ画像を参照させる
+    const urls = new Map(all.map(f => [f.name.toLowerCase(), URL.createObjectURL(f)]));
+    const mgr = new THREE.LoadingManager();
+    mgr.setURLModifier(u => urls.get(decodeURIComponent(u).split(/[\\/]/).pop().toLowerCase()) || u);
+    const text = await objFile.text();
+    const want = (text.match(/^mtllib\s+(.+)$/m)?.[1] || '').trim().toLowerCase();
+    const mf = mtls.find(f => f.name.toLowerCase() === want) || mtls[0];
+    const mc = new MTLLoader(mgr).parse(await mf.text(), '');
+    mc.preload();
+    const obj3d = new OBJLoader(mgr).setMaterials(mc).parse(text);
+    await new Promise(r => setTimeout(r, 300));
+    importObject3D(obj3d, objFile.name.replace(/\.[^.]+$/, ''), true);
+  } catch (err) { console.error(err); toast('OBJ+MTL の読み込みに失敗しました'); }
+}
 $('#fileInput').onchange = async e => {
-  for (const f of e.target.files) await handleFile(f, fileMode);
+  await handleFiles(e.target.files, fileMode);
   e.target.value = '';
 };
 // ドラッグ＆ドロップでも読み込み
 addEventListener('dragover', e => e.preventDefault());
-addEventListener('drop', async e => { e.preventDefault(); for (const f of e.dataTransfer.files) await handleFile(f, 'any'); });
+addEventListener('drop', async e => { e.preventDefault(); await handleFiles(e.dataTransfer.files, 'any'); });
 
 // 外部モデルをメッシュごとに imported パーツへ変換（位置・色を保つ）
-function importObject3D(obj3d, baseName) {
+function importObject3D(obj3d, baseName, keepTex = false) {
   obj3d.updateMatrixWorld(true);
   const meshes = []; obj3d.traverse(c => { if (c.isMesh) meshes.push(c); });
   if (!meshes.length) return toast('メッシュが見つかりませんでした');
@@ -656,7 +685,15 @@ function importObject3D(obj3d, baseName) {
       if (!g.attributes.normal) g.computeVertexNormals();
       const mm = Array.isArray(m.material) ? m.material[0] : m.material;
       const color = mm?.color ? '#' + mm.color.getHexString() : '#c0c4c8';
-      const o = createObject({ type: 'imported', name: meshes.length > 1 ? `${baseName} ${i + 1}` : baseName, color, geo: g.toJSON() });
+      const nm = m.name && meshes.length > 1 ? m.name.split('/').pop() : (meshes.length > 1 ? `${baseName} ${i + 1}` : baseName);
+      const o = createObject({ type: 'imported', name: nm, color, geo: g.toJSON(),
+        metalness: mm?.metalness, roughness: mm?.roughness, opacity: mm?.opacity < 1 ? mm.opacity : undefined });
+      // テクスチャは dataURL に変換して保存できる形にする
+      const img = mm?.map?.image;
+      if (img && (img.width || img.naturalWidth)) {
+        try { const cv = document.createElement('canvas'); cv.width = img.width; cv.height = img.height;
+          cv.getContext('2d').drawImage(img, 0, 0); applyTexture(o, cv.toDataURL('image/png')); } catch {}
+      }
       root.add(o); added.push(o);
     }
   });
@@ -756,6 +793,7 @@ addEventListener('keydown', e => {
   else if (c && k === 'y') { e.preventDefault(); redo(); }
   else if (c && k === 'd') { e.preventDefault(); duplicate(); }
   else if (c && k === 's') { e.preventDefault(); saveFile(); }
+  else if (c && k === 'e') { e.preventDefault(); openExportDialog(root, download, toast); }
   else if (c && k === 'o') { e.preventDefault(); openFile('open'); }
   else if (c) return;
   else if (k === 'delete' || k === 'backspace' || k === 'x') removeSel();
