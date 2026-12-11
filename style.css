@@ -116,3 +116,28 @@ input[type=range]{padding:0}
 .modal .chk{display:flex;align-items:center;gap:6px;width:auto!important;color:var(--text)!important}
 .modal .chk input{width:auto}
 .modal .actions{display:flex;justify-content:flex-end;gap:6px;margin-top:12px}
+
+/* AI パネル */
+.ai-btn{background:linear-gradient(135deg,#6a5cff,#d94fd0)!important;border-color:transparent!important;color:#fff}
+#aiPanel{position:absolute;left:8px;bottom:36px;width:360px;max-height:62%;z-index:15;display:flex;flex-direction:column;
+  background:#202328f2;border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 30px #0009}
+.ai-head{display:flex;align-items:center;gap:8px;padding:7px 10px;border-bottom:1px solid var(--line)}
+.ai-head .muted{flex:1;font-size:11px}
+.ai-head button{background:none;border:none;font-size:16px;padding:0 4px}
+#aiLog{flex:1;overflow-y:auto;padding:8px;display:flex;flex-direction:column;gap:6px;min-height:80px;user-select:text}
+.ai-msg{padding:7px 10px;border-radius:8px;max-width:88%;line-height:1.5;white-space:pre-wrap;word-break:break-word}
+.ai-msg.user{align-self:flex-end;background:#2f4a73}
+.ai-msg.model{align-self:flex-start;background:var(--panel2)}
+.ai-msg.err{background:#5a2626}
+.ai-msg .ops{display:block;margin-top:4px;font-size:11px;color:var(--muted)}
+.ai-msg .undo{margin-top:5px;font-size:11px;padding:3px 8px}
+.ai-chips{display:flex;gap:4px;flex-wrap:wrap;padding:0 8px 6px}
+.ai-chips button{font-size:11px;padding:3px 8px;border-radius:12px}
+#aiForm{display:flex;gap:6px;padding:8px;border-top:1px solid var(--line)}
+#aiInput{flex:1;resize:none;font:inherit;color:var(--text);background:#1a1c20;border:1px solid var(--line);border-radius:5px;padding:6px}
+.ai-dots::after{content:'考え中';animation:dots 1.2s steps(4) infinite}
+@keyframes dots{0%{content:'考え中'}25%{content:'考え中.'}50%{content:'考え中..'}75%{content:'考え中...'}}
+@media (max-width:800px){
+  #aiPanel{left:0;right:0;bottom:0;width:auto;max-height:70%;border-radius:10px 10px 0 0}
+  #aiInput{font-size:16px}
+}

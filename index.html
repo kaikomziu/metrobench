@@ -14,7 +14,7 @@
 </head>
 <body>
 <header id="menubar">
-  <div class="logo">Metro<b>Bench</b> <span class="ver">v0.3</span></div>
+  <div class="logo">Metro<b>Bench</b> <span class="ver">v0.4</span></div>
   <div class="menu">
     <button data-menu="file">ファイル</button>
     <button data-menu="edit">編集</button>
@@ -51,6 +51,8 @@
       <button id="btnDel" title="削除 (Del)">削除</button>
       <span class="sep"></span>
       <button id="btnClip" title="断面表示で中を見る (C)">断面</button>
+      <span class="sep"></span>
+      <button id="btnAI" class="ai-btn" title="AI に頼む">✦ AI</button>
     </div>
     <div id="viewport"></div>
     <div id="viewCube">
@@ -60,6 +62,12 @@
       <button data-view="persp">3D</button>
     </div>
     <div id="status"></div>
+    <div id="aiPanel" class="hidden">
+      <div class="ai-head"><b>✦ AI アシスタント</b><span class="muted" id="aiLeft"></span><button id="aiClose">×</button></div>
+      <div id="aiLog"><div class="ai-msg model">作りたいものを言葉で伝えてください。<br>例:「赤い帯の先頭車を作って」「窓を全部青っぽくして」「中をクロスシートにして」</div></div>
+      <div class="ai-chips"></div>
+      <form id="aiForm"><textarea id="aiInput" rows="2" placeholder="AI に頼む…（Enter で送信）"></textarea><button id="aiSend" class="active">送信</button></form>
+    </div>
   </section>
 
   <aside id="rightPanel" class="panel">
@@ -72,11 +80,13 @@
   <button data-tab="leftPanel">パーツ</button>
   <button data-tab="none" class="active">ビュー</button>
   <button data-tab="rightPanel">プロパティ</button>
+  <button data-tab="ai">AI</button>
 </nav>
 
 <input type="file" id="fileInput" multiple hidden>
 <div id="toast"></div>
 
 <script type="module" src="app.js"></script>
+<script type="module" src="ai.js"></script>
 </body>
 </html>

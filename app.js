@@ -839,4 +839,57 @@ try {
   if (saved?.objects?.length) loadScene(saved); else { for (const d of templateCar(true)) root.add(createObject(d)); refreshOutliner(); }
 } catch { refreshOutliner(); }
 fitView();
-window.MB = { scene, root, serialize };
+// ---------- AI 連携 ----------
+// AI に渡すシーンの要約（数値は丸める・重いデータは除く）
+function aiScene() {
+  const r = v => Math.round(v * 100) / 100;
+  return root.children.map(o => ({ id: o.userData.id, type: o.userData.type, name: o.name, params: o.userData.type === 'imported' ? undefined : o.userData.params,
+    color: o.userData.color, pos: o.position.toArray().map(r), rot: [o.rotation.x, o.rotation.y, o.rotation.z].map(v => r(v * R2D)),
+    scl: o.scale.toArray().map(r), visible: o.visible ? undefined : false }));
+}
+function aiCatalog() {
+  return Object.fromEntries(Object.entries(PARTS).filter(([, d]) => d.cat !== '-').map(([k, d]) => [k, { label: d.label, params: d.params }]));
+}
+const num3 = a => Array.isArray(a) && a.length === 3 && a.every(v => Number.isFinite(+v)) ? a.map(Number) : null;
+const hex = c => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c) ? c : null;
+const cleanParams = (type, p) => {
+  if (!p || typeof p !== 'object') return {};
+  const def = PARTS[type]?.params || {}, out = {};
+  for (const k of Object.keys(def)) if (Number.isFinite(+p[k]) && +p[k] > 0) out[k] = +p[k];
+  return out;
+};
+// AI の操作を1回の「元に戻す」単位で適用する
+function applyAiOps(ops) {
+  const st = { add: 0, update: 0, delete: 0 }; let last = null;
+  commit(() => {
+    select(null);
+    for (const op of ops || []) {
+      try {
+        if (op.op === 'clear') { while (root.children.length) disposeObj(root.children[0]); st.delete++; }
+        else if (op.op === 'add' && PARTS[op.type] && op.type !== 'imported') {
+          const rot = num3(op.rot);
+          const o = createObject({ type: op.type, name: typeof op.name === 'string' ? op.name.slice(0, 60) : undefined,
+            params: cleanParams(op.type, op.params), color: hex(op.color) || undefined, pos: num3(op.pos) || [0, 0, 0],
+            rot: rot ? rot.map(v => v / R2D) : undefined, scl: num3(op.scl) || undefined });
+          root.add(o); last = o; st.add++;
+        } else if (op.op === 'update' || op.op === 'delete') {
+          let o = root.children.find(c => c.userData.id === +op.id); if (!o) continue;
+          if (op.op === 'delete') { disposeObj(o); st.delete++; continue; }
+          if (typeof op.name === 'string') o.name = op.name.slice(0, 60);
+          const p = num3(op.pos), r = num3(op.rot), sc = num3(op.scl);
+          if (p) o.position.fromArray(p); if (r) o.rotation.set(...r.map(v => v / R2D)); if (sc) o.scale.fromArray(sc);
+          if (typeof op.visible === 'boolean') o.visible = op.visible;
+          const u = o.userData; let rb = false;
+          if (op.params && u.type !== 'imported') { Object.assign(u.params, cleanParams(u.type, op.params)); rb = true; }
+          if (hex(op.color)) { u.color = hex(op.color); rb = true; }
+          for (const k of ['metalness', 'roughness', 'opacity']) if (Number.isFinite(+op[k]) && op[k] !== undefined && op[k] !== null) { u[k] = Math.min(1, Math.max(0, +op[k])); rb = true; }
+          if (rb) o = rebuild(o);
+          last = o; st.update++;
+        }
+      } catch (e) { console.warn('AI 操作をスキップ', op, e); }
+    }
+  });
+  if (last && root.children.includes(last)) select(last); else refreshOutliner();
+  return st;
+}
+window.MB = { scene, root, serialize, aiScene, aiCatalog, applyAiOps, undo, getSelectedId: () => selected?.userData.id ?? null, fitView };
