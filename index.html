@@ -14,7 +14,7 @@
 </head>
 <body>
 <header id="menubar">
-  <div class="logo">Metro<b>Bench</b> <span class="ver">v0.4</span></div>
+  <div class="logo">Metro<b>Bench</b> <span class="ver">v0.5</span></div>
   <div class="menu">
     <button data-menu="file">ファイル</button>
     <button data-menu="edit">編集</button>
@@ -53,6 +53,7 @@
       <button id="btnClip" title="断面表示で中を見る (C)">断面</button>
       <span class="sep"></span>
       <button id="btnAI" class="ai-btn" title="AI に頼む">✦ AI</button>
+      <button id="btnDepart" class="depart-btn" title="駅メロを流して発車">▶ 発車</button>
     </div>
     <div id="viewport"></div>
     <div id="viewCube">
@@ -62,6 +63,21 @@
       <button data-view="persp">3D</button>
     </div>
     <div id="status"></div>
+    <div id="departPanel" class="hidden">
+      <div class="ai-head"><b>▶ 発車</b><span class="muted" id="dpState">停車中</span><button id="dpClose">×</button></div>
+      <div class="dp-body">
+        <div class="row"><label>駅メロ</label><select id="dpMelody"></select><button id="dpPreview" title="試聴">♪</button></div>
+        <div class="row"><label></label><button id="dpUpload">＋ 自分の音を追加</button><button id="dpRemove" class="hidden">削除</button></div>
+        <div class="row"><label>長さ</label><input type="range" id="dpLen" min="0" max="20" step="1"><span id="dpLenV" class="muted"></span></div>
+        <div class="row"><label>放送</label><label class="chk"><input type="checkbox" id="dpVoice"> 「ドアが閉まります」</label></div>
+        <div class="row"><label>最高速度</label><input type="range" id="dpSpeed" min="20" max="320" step="10"><span id="dpSpeedV" class="muted"></span></div>
+        <div class="row"><label>加速</label><input type="range" id="dpAcc" min="1" max="10" step="0.5"><span id="dpAccV" class="muted"></span></div>
+        <div class="row"><label>カメラ</label><select id="dpCam"><option value="follow">ホームから見送る</option><option value="chase">横を並走</option><option value="free">自由</option></select></div>
+        <div class="dp-actions"><button id="dpGo" class="active">▶ 発車</button><button id="dpStop">■ 停車・戻る</button></div>
+        <div class="dp-speed" id="dpMeter">0 km/h</div>
+      </div>
+      <input type="file" id="dpFile" accept="audio/*" hidden>
+    </div>
     <div id="aiPanel" class="hidden">
       <div class="ai-head"><b>✦ AI アシスタント</b><span class="muted" id="aiLeft"></span><button id="aiClose">×</button></div>
       <div id="aiLog"><div class="ai-msg model">作りたいものを言葉で伝えてください。<br>例:「赤い帯の先頭車を作って」「窓を全部青っぽくして」「中をクロスシートにして」</div></div>
@@ -88,5 +104,6 @@
 
 <script type="module" src="app.js"></script>
 <script type="module" src="ai.js"></script>
+<script type="module" src="depart.js"></script>
 </body>
 </html>

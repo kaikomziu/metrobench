@@ -141,3 +141,20 @@ input[type=range]{padding:0}
   #aiPanel{left:0;right:0;bottom:0;width:auto;max-height:70%;border-radius:10px 10px 0 0}
   #aiInput{font-size:16px}
 }
+
+/* 発車パネル */
+.depart-btn{background:linear-gradient(135deg,#1f9d55,#17a2b8)!important;border-color:transparent!important;color:#fff}
+#departPanel{position:absolute;right:8px;top:48px;width:320px;z-index:16;background:#202328f2;border:1px solid var(--line);
+  border-radius:8px;box-shadow:0 8px 30px #0009}
+.dp-body{padding:8px 10px}
+.dp-body .row label:first-child{width:62px}
+.dp-body .row button{white-space:nowrap}
+.dp-body .chk{display:flex;align-items:center;gap:6px;width:auto!important;color:var(--text)!important}
+.dp-body .chk input{width:auto}
+.dp-body .row span.muted{width:64px;text-align:right;font-size:11px;white-space:nowrap}
+.dp-actions{display:flex;gap:6px;margin-top:8px}
+.dp-actions button{flex:1;padding:9px}
+.dp-speed{text-align:center;font:600 22px/1.2 ui-monospace,monospace;margin-top:8px;color:#7fe0a0}
+@media (max-width:800px){
+  #departPanel{left:0;right:0;top:auto;bottom:0;width:auto;border-radius:10px 10px 0 0;max-height:75%;overflow-y:auto}
+}

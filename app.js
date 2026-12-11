@@ -892,4 +892,4 @@ function applyAiOps(ops) {
   if (last && root.children.includes(last)) select(last); else refreshOutliner();
   return st;
 }
-window.MB = { scene, root, serialize, aiScene, aiCatalog, applyAiOps, undo, getSelectedId: () => selected?.userData.id ?? null, fitView };
+window.MB = { railGroup, orbit, tc, getCamera: () => camera, deselect: () => select(null), scene, root, serialize, aiScene, aiCatalog, applyAiOps, undo, getSelectedId: () => selected?.userData.id ?? null, fitView };
