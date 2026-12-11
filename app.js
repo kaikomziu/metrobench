@@ -585,6 +585,7 @@ const MENUS = {
     ['断面: なし', () => setClip(0)], ['断面: 側面を切る', () => setClip(1)], ['断面: 屋根を切る', () => setClip(2)], '-',
     ['グリッド 表示切替', () => grid.visible = axes.visible = !grid.visible],
     ['線路 表示切替', () => railGroup.visible = !railGroup.visible],
+    ['MCP 接続のしかた', () => window.MBShowMcpGuide?.()],
     ['背景 明/暗', () => scene.background.set(scene.background.getHex() === 0x2a2d32 ? 0xdfe3e8 : 0x2a2d32)]],
 };
 const dd = $('#dropdown');

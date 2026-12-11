@@ -164,3 +164,21 @@ input[type=range]{padding:0}
 .mcp-btn::before{content:'';display:inline-block;width:7px;height:7px;border-radius:50%;background:#666;margin-right:5px;vertical-align:1px}
 .mcp-btn.wait::before{background:#f5a623}
 .mcp-btn.on::before{background:#3ddc84;box-shadow:0 0 6px #3ddc84}
+
+/* MCP ガイド */
+.mcp-help{border:1px solid var(--line)!important;border-radius:50%!important;width:24px;height:24px;padding:0!important;font-size:12px!important}
+.modal.guide{width:600px;line-height:1.6;user-select:text}
+.modal.guide ol{padding-left:20px;margin:8px 0}
+.modal.guide li{margin-bottom:10px}
+.modal.guide h4{margin:14px 0 6px;font-size:13px}
+.modal.guide pre{background:#14161a;border:1px solid var(--line);border-radius:5px;padding:8px 10px;margin:6px 0;overflow-x:auto;
+  font:12px/1.5 ui-monospace,Consolas,monospace;cursor:copy;white-space:pre}
+.modal.guide code{background:#14161a;padding:1px 5px;border-radius:3px;font-size:12px}
+.modal.guide a{color:#7fb4ff}
+.modal.guide table{width:100%;border-collapse:collapse;font-size:12px}
+.modal.guide td{border-top:1px solid var(--line);padding:5px 4px;vertical-align:top}
+.modal.guide td:first-child{font-family:ui-monospace,monospace;color:#b8c4d6;white-space:nowrap;width:1%}
+.modal.guide ul{padding-left:18px;margin:4px 0;font-size:12px}
+.modal.guide .tabs{display:flex;gap:4px;margin-top:6px}
+.modal.guide .tabs button{font-size:12px;padding:3px 10px}
+@media (max-width:800px){ .modal.guide td:first-child{white-space:normal} }
